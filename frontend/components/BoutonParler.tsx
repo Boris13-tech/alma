@@ -1,74 +1,79 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { creerDictee, dicteeDisponible } from "@/lib/voix";
+import type { EtatVocal } from "@/lib/useConversation";
 
 type Props = {
-  onTexte: (texte: string) => void;
+  etat: EtatVocal;
+  disponible: boolean;
+  mainsLibres: boolean;
+  onAppui: () => void;
+  onMainsLibres?: () => void;
   taille?: "grand" | "petit";
-  label?: string;
 };
 
-export default function BoutonParler({ onTexte, taille = "grand", label = "Parler" }: Props) {
-  const [ecoute, setEcoute] = useState(false);
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [disponible, setDisponible] = useState(true);
-  const dictee = useRef<ReturnType<typeof creerDictee>>(null);
+const LIBELLES: Record<EtatVocal, string> = {
+  repos: "Parler",
+  ecoute: "J'ecoute",
+  reflexion: "Je reflechis",
+  parole: "Je reponds",
+};
 
-  useEffect(() => {
-    setDisponible(dicteeDisponible());
-  }, []);
+const SYMBOLES: Record<EtatVocal, string> = {
+  repos: "●",
+  ecoute: "■",
+  reflexion: "…",
+  parole: "♪",
+};
 
-  function basculer() {
-    if (ecoute) {
-      dictee.current?.stop();
-      setEcoute(false);
-      return;
-    }
-    const instance = creerDictee();
-    if (!instance) {
-      setErreur("La dictee n'est pas disponible dans ce navigateur. Utilise le clavier.");
-      return;
-    }
-    dictee.current = instance;
-    setErreur(null);
-    instance.onresult = (event) => {
-      const texte = event.results[0][0].transcript;
-      if (texte) onTexte(texte);
-    };
-    instance.onerror = (event) => {
-      setErreur(
-        event.error === "not-allowed"
-          ? "Le micro est bloque. Autorise-le dans les reglages du navigateur."
-          : "La dictee s'est interrompue. Reessaie.",
-      );
-      setEcoute(false);
-    };
-    instance.onend = () => setEcoute(false);
-    instance.start();
-    setEcoute(true);
-  }
-
-  const dimension = taille === "grand" ? "h-40 w-40 text-xl" : "h-16 w-16 text-sm";
+export default function BoutonParler({
+  etat,
+  disponible,
+  mainsLibres,
+  onAppui,
+  onMainsLibres,
+  taille = "grand",
+}: Props) {
+  const dimension = taille === "grand" ? "h-40 w-40 text-xl" : "h-20 w-20 text-xs";
+  const occupe = etat === "reflexion" || etat === "parole";
 
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="relative">
-        {ecoute && <span aria-hidden className="halo absolute inset-0 rounded-full" />}
+        {etat === "ecoute" && <span aria-hidden className="halo absolute inset-0 rounded-full" />}
         <button
           type="button"
-          onClick={basculer}
-          disabled={!disponible}
-          aria-pressed={ecoute}
-          aria-label={ecoute ? "Arreter la dictee" : label}
-          className={`${dimension} relative rounded-full bg-encre text-papier shadow-carte transition
-            enabled:hover:bg-[#164039] disabled:opacity-40 flex flex-col items-center justify-center gap-1`}
+          onClick={onAppui}
+          disabled={!disponible || occupe}
+          aria-pressed={etat === "ecoute"}
+          aria-label={etat === "ecoute" ? "Arreter d'ecouter" : "Parler a Alma"}
+          className={`${dimension} relative flex flex-col items-center justify-center gap-1 rounded-full
+            shadow-carte transition disabled:opacity-60
+            ${etat === "ecoute" ? "bg-miel text-encre" : "bg-encre text-papier enabled:hover:bg-[#164039]"}`}
         >
-          <span aria-hidden className="text-3xl">{ecoute ? "■" : "●"}</span>
-          <span>{ecoute ? "J'ecoute" : label}</span>
+          <span aria-hidden className="text-3xl">{SYMBOLES[etat]}</span>
+          <span>{LIBELLES[etat]}</span>
         </button>
       </div>
-      {erreur && <p className="max-w-xs text-center text-sm text-alerte">{erreur}</p>}
+
+      {onMainsLibres && disponible && (
+        <button
+          type="button"
+          onClick={onMainsLibres}
+          aria-pressed={mainsLibres}
+          className={`min-h-12 rounded-douce px-4 text-base ${
+            mainsLibres ? "bg-sauge font-bold" : "underline underline-offset-4"
+          }`}
+        >
+          {mainsLibres ? "Conversation continue activee" : "Conversation continue"}
+        </button>
+      )}
+
+      {mainsLibres && (
+        <p className="max-w-xs text-center text-sm text-ardoise">
+          Parle quand tu veux, je reprends l&apos;ecoute apres chaque reponse.
+        </p>
+      )}
+
       {!disponible && (
         <p className="max-w-xs text-center text-sm text-ardoise">
           Ce navigateur ne gere pas la dictee. Ecris ton message, cela marche pareil.

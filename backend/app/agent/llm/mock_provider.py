@@ -48,6 +48,43 @@ _TIME_NOISE = [
 ]
 
 
+_SALUTATIONS = (r"\b(bonjour|bonsoir|salut|coucou|allo|alma)\b",)
+_REMERCIEMENTS = (r"\b(merci|c'est gentil|super|parfait|tres bien)\b",)
+_CAPACITES = (r"(qu'est-ce que tu sais faire|tu sers a quoi|tu peux faire quoi|aide-moi|comment ca marche)",)
+_POLITESSE = (r"(comment vas-tu|comment ca va|ca va)",)
+
+_SUGGESTIONS = (
+    "Tu peux me dire par exemple: rappelle-moi d'appeler maman demain a 18h.",
+    "Essaie: ajoute du lait a ma liste de courses.",
+    "Tu peux me demander: qu'est-ce que j'ai demain ?",
+    "Dis-moi par exemple: j'ai depense 20 euros au supermarche.",
+)
+
+
+def _repondre_sans_outil(texte: str) -> str:
+    """Reponse du mode hors ligne quand aucune intention n'est reconnue.
+
+    Ce fournisseur ne comprend pas la langue: il reconnait des tournures. Plutot que de servir
+    toujours la meme phrase, il varie la suggestion et le dit franchement quand il n'a pas compris.
+    Pour une vraie conversation, il faut LLM_PROVIDER=anthropic.
+    """
+    raw = texte.lower()
+    if any(re.search(motif, raw) for motif in _SALUTATIONS) and len(raw) < 40:
+        return "Bonjour. Qu'est-ce que je peux faire pour toi ?"
+    if any(re.search(motif, raw) for motif in _POLITESSE):
+        return "Tout va bien, merci. Et toi, de quoi as-tu besoin ?"
+    if any(re.search(motif, raw) for motif in _REMERCIEMENTS):
+        return "Avec plaisir. Dis-moi si tu as besoin d'autre chose."
+    if any(re.search(motif, raw) for motif in _CAPACITES):
+        return (
+            "Je m'occupe de tes rappels, de tes taches, de ton agenda, de ta liste de courses, "
+            "de tes depenses et de tes revisions. Je peux aussi envoyer un message ou un e-mail, "
+            "avec ton accord."
+        )
+    suggestion = _SUGGESTIONS[sum(ord(c) for c in raw) % len(_SUGGESTIONS)]
+    return f"Je n'ai pas bien compris. {suggestion}"
+
+
 def _message_de_resultat(brut: str) -> str:
     """Extrait la phrase lisible d'un resultat d'outil, sans le bloc de donnees externes."""
     texte = brut.split(UNTRUSTED_OPEN)[-1].split(UNTRUSTED_CLOSE)[0].strip()
@@ -91,13 +128,8 @@ class MockProvider:
         text = (content or "").strip()
         calls = self._route(text)
         if not calls:
-            return LLMResponse(
-                text=(
-                    "Je peux gerer tes taches, tes rappels, ton agenda, tes courses, "
-                    "tes depenses et tes revisions. Que veux-tu faire ?"
-                ),
-                blocks=[{"type": "text", "text": "reponse"}],
-            )
+            reponse = _repondre_sans_outil(text)
+            return LLMResponse(text=reponse, blocks=[{"type": "text", "text": reponse}])
         return LLMResponse(text="", tool_calls=calls, blocks=_blocks(calls), stop_reason="tool_use")
 
     def _route(self, text: str) -> list[ToolCall]:

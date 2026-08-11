@@ -21,7 +21,10 @@ router = APIRouter(prefix="/push", tags=["notifications"])
 async def cle_publique() -> CleePubliqueOut:
     """L'interface a besoin de savoir si les notifications sont possibles avant de les proposer."""
     settings = get_settings()
-    return CleePubliqueOut(enabled=settings.push_enabled, public_key=settings.vapid_public_key)
+    return CleePubliqueOut(
+        enabled=settings.push_enabled,
+        public_key=settings.vapid_public_key or None,
+    )
 
 
 @router.get("/subscriptions", response_model=list[AbonnementOut])

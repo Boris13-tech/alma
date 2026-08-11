@@ -1,5 +1,7 @@
 # Alma
 
+[![CI](https://github.com/Boris13-tech/alma/actions/workflows/ci.yml/badge.svg)](https://github.com/Boris13-tech/alma/actions/workflows/ci.yml)
+
 Assistante personnelle vocale, en francais, pensee pour un usage quotidien simple: on lui parle,
 elle agit. Rappels, taches, agenda, liste de courses, depenses, revisions, messages et e-mails.
 
@@ -37,6 +39,10 @@ en une ou deux phrases, lues a voix haute si l'option est active.
 | « Envoie a maman que je rentrerai vers 19h » | Alma demande d'abord ton accord, puis envoie |
 | « J'ai depense 20 euros au supermarche » | La depense est enregistree et categorisee |
 | « J'ai un examen le 15, organise mes revisions » | Des sessions de revision sont reparties jusqu'a l'examen |
+
+La dictee est continue: on appuie une fois, on parle, et le texte s'affiche au fur et a mesure.
+Avec le mode conversation continue, l'ecoute repart toute seule apres chaque reponse, sans avoir
+a viser un bouton entre deux phrases.
 
 Trois principes tiennent tout le reste:
 
@@ -192,9 +198,13 @@ les modeles pre-approuves passent. L'erreur remontee par l'API est affichee tell
 
 ## Tests et qualite
 
+Les trois memes verifications tournent en integration continue a chaque poussee
+(`.github/workflows/ci.yml`), plus l'application des migrations et un controle qu'aucun secret
+n'entre dans le depot.
+
 ```bash
 cd backend
-python -m pytest -q          # 61 tests
+python -m pytest -q          # 62 tests
 python -m ruff check .       # lint
 
 cd ../frontend
@@ -207,22 +217,6 @@ chiffrement effectif des donnees de contact en base (verifie par lecture SQL bru
 des permissions, l'obligation de confirmation pour tout outil a risque eleve, la resistance a une
 injection de prompt qui tente de contourner cette confirmation, le scenario complet du cahier des
 charges, la livraison unique des rappels et la reprogrammation des recurrences.
-
-## Publier le depot
-
-Le depot est pret a etre pousse: historique en commits logiques, `.env` ignore, aucun secret
-suivi par git, et une chaine d'integration continue dans `.github/workflows/ci.yml` qui rejoue
-lint, tests, migrations, types et build de production a chaque poussee.
-
-```bash
-# depot vide cote GitHub, sans README ni licence pour eviter un conflit au premier push
-git remote add origin git@github.com:Boris13-tech/alma.git
-git branch -M main
-git push -u origin main
-```
-
-Verifier avant de rendre le depot public: `git ls-files | grep -E "\.env$|\.key$|\.pem$"` ne doit
-rien renvoyer. Le job `secrets` de la CI le verifie aussi a chaque poussee.
 
 ## Securite
 
@@ -251,6 +245,8 @@ frontend et backend derriere le meme domaine, sauvegardes.
 | Symptome | Cause probable | Solution |
 | --- | --- | --- |
 | « La dictee n'est pas disponible » | Navigateur sans Web Speech API (Firefox) | Chrome, Edge ou Safari, ou taper au clavier |
+| Alma repond souvent « je n'ai pas bien compris » | `LLM_PROVIDER=mock`, mode hors ligne | Renseigner `ANTHROPIC_API_KEY` et passer en `anthropic` |
+| L'ecoute s'arrete apres une phrase | Mode conversation continue desactive | Appuyer sur « Conversation continue » sous le micro |
 | 401 a chaque appel | Cookie bloque entre deux domaines differents | Servir frontend et backend sur le meme domaine, `COOKIE_SECURE=true` en HTTPS |
 | « Je n'arrive pas a joindre le service d'intelligence artificielle » | Cle absente ou quota | Verifier `ANTHROPIC_API_KEY`, ou repasser en `LLM_PROVIDER=mock` |
 | « Aucun service d'e-mail n'est configure » | `EMAIL_PROVIDER=disabled` | Configurer SMTP ou Microsoft Graph |

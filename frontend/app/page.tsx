@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import BoutonParler from "@/components/BoutonParler";
 import CarteConfirmation from "@/components/CarteConfirmation";
-import { api, ApiError, heure, type ActionEnAttente, type PlanDuJour, type Profil, type ReponseAgent } from "@/lib/api";
-import { lire } from "@/lib/voix";
+import TranscriptionEnCours from "@/components/TranscriptionEnCours";
+import { api, ApiError, heure, type PlanDuJour, type Profil } from "@/lib/api";
+import { useConversation } from "@/lib/useConversation";
 
 type Ligne = { heure: string; texte: string; genre: string };
 
@@ -23,9 +24,7 @@ export default function Accueil() {
   const router = useRouter();
   const [profil, setProfil] = useState<Profil | null>(null);
   const [plan, setPlan] = useState<PlanDuJour | null>(null);
-  const [reponse, setReponse] = useState<string>("");
-  const [attente, setAttente] = useState<ActionEnAttente[]>([]);
-  const [erreur, setErreur] = useState<string | null>(null);
+  const [erreurChargement, setErreurChargement] = useState<string | null>(null);
 
   const charger = useCallback(async () => {
     try {
@@ -35,9 +34,10 @@ export default function Accueil() {
       ]);
       setProfil(moi);
       setPlan(journee);
+      setErreurChargement(null);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) router.push("/connexion");
-      else setErreur("Impossible de charger la journee. Verifie ta connexion.");
+      else setErreurChargement("Impossible de charger la journee. Verifie ta connexion.");
     }
   }, [router]);
 
@@ -45,19 +45,12 @@ export default function Accueil() {
     void charger();
   }, [charger]);
 
-  async function envoyer(texte: string) {
-    setErreur(null);
-    try {
-      const resultat = await api.post<ReponseAgent>("/chat/message", { message: texte });
-      setReponse(resultat.reply);
-      setAttente(resultat.pending);
-      if (profil?.voice_replies && resultat.reply) lire(resultat.reply);
-      await charger();
-    } catch {
-      setErreur("Je n'ai pas pu joindre l'assistante. Reessaie dans un instant.");
-    }
-  }
+  const conversation = useConversation({
+    lectureAuto: profil?.voice_replies ?? true,
+    apresTour: charger,
+  });
 
+  const derniereReponse = [...conversation.bulles].reverse().find((b) => b.role === "assistant");
   const lignes = plan ? assembler(plan) : [];
 
   return (
@@ -73,27 +66,38 @@ export default function Accueil() {
       </header>
 
       <div className="flex flex-col items-center gap-4">
-        <BoutonParler onTexte={envoyer} />
+        <BoutonParler
+          etat={conversation.etat}
+          disponible={conversation.disponible}
+          mainsLibres={conversation.mainsLibres}
+          onAppui={conversation.basculerEcoute}
+          onMainsLibres={conversation.basculerMainsLibres}
+        />
         <a href="/chat" className="text-base underline underline-offset-4">
           ou ecrire un message
         </a>
       </div>
 
-      {erreur && <p className="rounded-douce bg-alerte/10 p-4 text-alerte">{erreur}</p>}
+      <TranscriptionEnCours etat={conversation.etat} texte={conversation.provisoire} />
 
-      {reponse && (
-        <p className="rounded-douce bg-white p-5 text-lg shadow-carte" aria-live="polite">
-          {reponse}
+      {(conversation.erreur || erreurChargement) && (
+        <p className="rounded-douce bg-alerte/10 p-4 text-alerte">
+          {conversation.erreur ?? erreurChargement}
         </p>
       )}
 
-      {attente.map((action) => (
+      {derniereReponse && conversation.etat !== "ecoute" && (
+        <p className="rounded-douce bg-white p-5 text-lg shadow-carte" aria-live="polite">
+          {derniereReponse.content}
+        </p>
+      )}
+
+      {conversation.attente.map((action) => (
         <CarteConfirmation
           key={action.id}
           action={action}
           onResolu={(message) => {
-            setReponse(message);
-            setAttente((liste) => liste.filter((a) => a.id !== action.id));
+            conversation.retirerAttente(action.id, message);
             void charger();
           }}
         />

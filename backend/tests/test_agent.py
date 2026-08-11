@@ -176,3 +176,18 @@ async def test_demande_ambigue_donne_une_question(client):
     turn = await _say(client, token, "Envoie a maman que je rentrerai vers 19h")
     # Aucun contact enregistre: l'agent ne doit pas inventer de numero.
     assert "contact" in turn["reply"].lower() or turn["pending"]
+
+
+async def test_le_mode_hors_ligne_ne_sert_pas_toujours_la_meme_phrase(client):
+    """Le fournisseur hors ligne ne comprend pas la langue, mais il ne doit pas donner
+    l'impression d'un repondeur bloque sur une seule phrase."""
+    token = await register(client)
+    salutation = await _say(client, token, "Bonjour Alma")
+    capacites = await _say(client, token, "Qu'est-ce que tu sais faire ?")
+    incompris_a = await _say(client, token, "Il fait beau aujourd'hui")
+    incompris_b = await _say(client, token, "Je pense a mon examen de la semaine prochaine")
+
+    assert "bonjour" in salutation["reply"].lower()
+    assert "rappels" in capacites["reply"].lower()
+    assert incompris_a["reply"] != incompris_b["reply"]
+    assert "pas bien compris" in incompris_a["reply"].lower()

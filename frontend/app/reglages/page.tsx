@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import ReglageNotifications from "@/components/ReglageNotifications";
 import { api, ApiError, type Profil, type Souvenir } from "@/lib/api";
 
+type ConfigServeur = { llm_provider: string; push_enabled: boolean };
+
 type Contact = {
   id: string;
   alias: string;
@@ -39,17 +41,20 @@ export default function Reglages() {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [nouveau, setNouveau] = useState({ alias: "", full_name: "", phone: "", email: "" });
   const [erreur, setErreur] = useState<string | null>(null);
+  const [config, setConfig] = useState<ConfigServeur | null>(null);
 
   const charger = useCallback(async () => {
     try {
-      const [moi, memoire, repertoire] = await Promise.all([
+      const [moi, memoire, repertoire, reglage] = await Promise.all([
         api.get<Profil>("/auth/me"),
         api.get<Souvenir[]>("/memories"),
         api.get<Contact[]>("/contacts"),
+        api.get<ConfigServeur>("/config"),
       ]);
       setProfil(moi);
       setSouvenirs(memoire);
       setContacts(repertoire);
+      setConfig(reglage);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) router.push("/connexion");
       else setErreur("Les reglages n'ont pas pu etre charges.");
@@ -86,6 +91,17 @@ export default function Reglages() {
       <h1 className="font-titre text-4xl">Reglages</h1>
 
       {erreur && <p className="rounded-douce bg-alerte/10 p-4 text-alerte">{erreur}</p>}
+
+      {config?.llm_provider === "mock" && (
+        <p className="rounded-douce border-2 border-miel bg-white p-4 shadow-carte">
+          Alma tourne en mode hors ligne. Elle reconnait un nombre limite de tournures et
+          repondra souvent qu&apos;elle n&apos;a pas compris.
+          <span className="mt-1 block text-sm text-ardoise">
+            Pour qu&apos;elle comprenne vraiment ce qu&apos;on lui dit, il faut renseigner une cle
+            ANTHROPIC_API_KEY sur le serveur.
+          </span>
+        </p>
+      )}
 
       <section className="flex flex-col gap-3">
         <h2 className="font-titre text-2xl">Jusqu&apos;ou Alma peut agir seule</h2>
