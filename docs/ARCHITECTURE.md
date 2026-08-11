@@ -76,7 +76,18 @@ La confirmation se resout ensuite hors du tour, via
 - `app/taches`, `app/courses`, `app/agenda`, `app/budget`, `app/etudes`: acces direct aux donnees
   sans passer par l'agent, pour les gestes rapides.
 - `app/reglages`: niveau d'autonomie, interrupteur memoire, lecture vocale, souvenirs, contacts.
-- `components/BoutonParler.tsx`: dictee, etats visibles (ecoute, erreur, indisponible).
+- `lib/voix.ts`: moteur vocal. Dictee continue avec redemarrage automatique (le moteur du
+  navigateur coupe la session de lui-meme toutes les quelques secondes), detection de fin de
+  phrase par silence de 1,5 seconde, arret de securite au bout d'une minute, synthese decoupee en
+  morceaux courts avec relance periodique pour contourner la pause de Chrome, et selection d'une
+  voix francaise installee sur l'appareil.
+- `lib/useConversation.ts`: boucle ecoute, envoi, reponse, lecture, reecoute. Le micro est coupe
+  pendant que la synthese parle: sans cela Alma s'entend et se repond en boucle, aucune annulation
+  d'echo fiable n'etant disponible sur cette API.
+- `components/BoutonParler.tsx`: quatre etats lisibles (repos, ecoute, reflexion, parole) et
+  bascule du mode conversation continue.
+- `components/TranscriptionEnCours.tsx`: les mots s'affichent pendant la dictee, ce qui repond a
+  la seule question qui compte en vocal: est-ce qu'elle m'entend.
 - `components/CarteConfirmation.tsx`: « Je vais {action}. » avec deux boutons explicites.
 - `components/ReglageNotifications.tsx`: activation des notifications, etat lisible et envoi de test.
 - `public/sw.js`: service worker. Deux roles seulement, afficher les notifications recues et servir
@@ -101,6 +112,8 @@ police Atkinson Hyperlegible (concue pour la basse vision), animations desactive
   Passer par Redis dans ce cas.
 - Le planificateur doit tourner sur une seule instance, sinon un rappel peut etre livre deux fois.
 - Le fournisseur mock couvre un jeu d'intentions frequentes, pas la langue entiere.
+- En mode conversation continue, une action qui demande un accord interrompt la boucle: un « oui »
+  dicte ne doit jamais valider un envoi a la place d'un appui volontaire.
 - Le service worker ne met rien en cache hors la page de repli: l'application ne fonctionne pas
   hors ligne, elle le dit clairement.
 - Les notifications dependent du service de push du navigateur (FCM, Mozilla, Apple). Un appareil
