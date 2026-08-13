@@ -1,4 +1,4 @@
-﻿"""Parcours utilisateur: les phrases du critere de reussite, de bout en bout.
+"""Parcours utilisateur: les phrases du critere de reussite, de bout en bout.
 
 Ces tests passent par le vrai fournisseur Anthropic (vrai code d'appel, vrai format de reponse),
 avec un transport httpx simule qui joue le role du modele. Ce qui est verifie n'est donc pas la
@@ -8,7 +8,9 @@ l'outil, execution reelle, effet en base, demande de confirmation, reponse rendu
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -153,9 +155,17 @@ async def test_qu_est_ce_que_j_ai_dans_mon_agenda(client):
 
 async def test_qu_est_ce_que_je_dois_faire_aujourdhui(client):
     token = await register(client)
-    await client.post("/api/tasks", json={"title": "Appeler la banque",
-                                          "due_at": datetime.now(ZoneInfo("Europe/Paris")).replace(hour=14, minute=0, second=0, microsecond=0).isoformat()},
-                      headers=auth(token))
+    due_at = (
+        datetime.now(ZoneInfo("Europe/Paris"))
+        .replace(hour=14, minute=0, second=0, microsecond=0)
+        .isoformat()
+    )
+
+    await client.post(
+        "/api/tasks",
+        json={"title": "Appeler la banque", "due_at": due_at},
+        headers=auth(token),
+    )
 
     tour = await _dire(client, token, "Alma, qu'est-ce que je dois faire aujourd'hui ?")
     assert "Appeler la banque" in tour["reply"]
