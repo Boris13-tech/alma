@@ -36,7 +36,7 @@ un message explicite. Cela evite les boucles de confirmation.
 | Rappels | `create_reminder` (canal `in_app`, `push` ou `email`) | faible |
 | Courses | `add_shopping_item`, `list_shopping_items`, `mark_shopping_item` | faible |
 | | `remove_shopping_item` | moyen |
-| Agenda | `get_calendar_events`, `create_calendar_event` | faible |
+| Agenda | `get_calendar_events`, `create_calendar_event`, `find_calendar_event` | faible |
 | | `update_calendar_event` | moyen |
 | | `delete_calendar_event` | eleve |
 | Budget | `record_expense`, `get_expense_summary` | faible |
@@ -53,6 +53,13 @@ Chaque outil renvoie un `ToolResult` a quatre statuts:
 - `failure`: l'action a echoue, avec la raison (fournisseur non configure, contact inconnu, etc.).
 - `needs_clarification`: il manque une information, l'agent pose une question courte.
 - `needs_confirmation`: le systeme de permissions exige un accord humain.
+
+## Retrouver un rendez-vous sans identifiant
+
+Une personne ne dit pas « deplace l'evenement 7f3a ». Elle dit « deplace mon rendez-vous chez le
+dentiste a 16h ». `find_calendar_event` et les outils de modification resolvent donc un evenement
+a partir d'un fragment de titre, d'un jour et d'une heure. Deux resultats possibles donnent une
+question, jamais un choix arbitraire, et aucun resultat donne un echec explicite.
 
 ## Memoire
 
@@ -80,7 +87,9 @@ ligne. Tout est stocke en UTC.
 
 `LLMProvider` expose une seule methode, `complete(system, messages, tools)`.
 
-- `AnthropicProvider`: API Messages officielle, tool calling natif.
+- `AnthropicProvider`: API Messages officielle, tool calling natif. Le constructeur accepte une
+  fabrique de client httpx, ce qui permet de tester le vrai code d'appel avec un transport simule,
+  y compris les erreurs 401, 429, 500 et les pannes reseau, sans cle et sans appel sortant.
 - `MockProvider`: routeur deterministe francais, pour le developpement hors ligne et les tests.
   Il couvre rappels, courses, depenses, resume de depenses, plan du jour, liste de taches, envoi de
   message, envoi d'e-mail, creation de tache et de rendez-vous.

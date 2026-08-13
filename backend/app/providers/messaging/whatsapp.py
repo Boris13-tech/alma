@@ -10,6 +10,7 @@ import httpx
 
 from app.config import get_settings
 from app.core.errors import ProviderFailure, ProviderNotConfigured
+from app.providers.http import client_http, echec_reseau, lire_json
 from app.providers.messaging.base import MessageResult, OutboundMessage
 
 API_VERSION = "v21.0"
@@ -31,12 +32,16 @@ class WhatsAppCloudProvider:
             "type": "text",
             "text": {"body": message.text},
         }
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(
-                url, headers={"Authorization": f"Bearer {settings.whatsapp_token}"}, json=payload
-            )
+        try:
+            async with client_http() as http:
+                response = await http.post(
+                    url, headers={"Authorization": f"Bearer {settings.whatsapp_token}"}, json=payload
+                )
+        except httpx.HTTPError as exc:
+            raise echec_reseau("WhatsApp Cloud", exc) from exc
+
         if response.status_code >= 300:
             raise ProviderFailure(f"WhatsApp Cloud a refuse l'envoi ({response.status_code}).")
-        data = response.json()
+        data = lire_json("WhatsApp Cloud", response)
         message_id = (data.get("messages") or [{}])[0].get("id")
         return MessageResult(provider=self.name, provider_message_id=message_id)

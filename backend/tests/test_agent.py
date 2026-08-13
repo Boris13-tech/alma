@@ -1,6 +1,7 @@
 """Tests de bout en bout de l'agent, via l'API HTTP."""
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from app.agent.llm.base import LLMResponse, ToolCall
@@ -191,3 +192,77 @@ async def test_le_mode_hors_ligne_ne_sert_pas_toujours_la_meme_phrase(client):
     assert "rappels" in capacites["reply"].lower()
     assert incompris_a["reply"] != incompris_b["reply"]
     assert "pas bien compris" in incompris_a["reply"].lower()
+
+
+async def test_une_confirmation_trop_ancienne_est_refusee(client):
+    """Phase 8: la confirmation porte sur une action precise et recente. Un « oui » donne bien
+    plus tard, dans un autre contexte, ne doit rien declencher."""
+    from sqlalchemy import select
+
+    from app.core.time import utcnow
+    from app.db import SessionLocal
+    from app.models import PendingAction
+
+    token = await register(client)
+    await client.post("/api/contacts", json={"alias": "maman", "full_name": "Marie", "phone": "+33612345678"},
+                      headers=auth(token))
+    turn = await _say(client, token, "Envoie a maman que je rentrerai vers 19h")
+    action_id = turn["pending"][0]["id"]
+
+    async with SessionLocal() as db:
+        action = (await db.execute(select(PendingAction))).scalars().one()
+        action.expires_at = utcnow() - timedelta(minutes=1)
+        await db.commit()
+
+    # L'action perimee disparait de la file proposee a l'interface.
+    assert (await client.get("/api/chat/pending", headers=auth(token))).json() == []
+
+    reponse = await client.post(f"/api/chat/pending/{action_id}/confirm", headers=auth(token))
+    corps = reponse.json()
+    assert corps["status"] == "failure"
+    assert "trop ancienne" in corps["message"]
+
+    async with SessionLocal() as db:
+        action = (await db.execute(select(PendingAction))).scalars().one()
+    assert action.status == "expire"
+
+
+async def test_lagent_sarrete_apres_le_nombre_maximal_detapes(client):
+    """Un modele qui rappellerait un outil sans fin doit etre stoppe par AGENT_MAX_STEPS."""
+    from app.config import get_settings
+
+    token = await register(client)
+    reglages = get_settings()
+    etapes_initiales = reglages.agent_max_steps
+    reglages.agent_max_steps = 3
+    boucle = ScriptedProvider([
+        _tool_response(("list_tasks", {"scope": "toutes"})),
+        _tool_response(("list_tasks", {"scope": "toutes"})),
+        _tool_response(("list_tasks", {"scope": "toutes"})),
+        _tool_response(("list_tasks", {"scope": "toutes"})),
+    ])
+    set_llm_provider(boucle)
+    try:
+        turn = await _say(client, token, "Et alors ?")
+    finally:
+        set_llm_provider(None)
+        reglages.agent_max_steps = etapes_initiales
+
+    assert len(boucle.calls) == 3
+    assert "reformuler" in turn["reply"]
+
+
+async def test_un_outil_qui_echoue_ne_fait_pas_echouer_le_tour(client):
+    """L'agent doit rapporter l'echec, pas planter ni pretendre que c'est fait."""
+    token = await register(client)
+    set_llm_provider(ScriptedProvider([
+        _tool_response(("record_expense", {"amount": -5})),
+        LLMResponse(text="Le montant doit etre positif.", blocks=[{"type": "text", "text": "ok"}]),
+    ]))
+    try:
+        turn = await _say(client, token, "J'ai depense moins cinq euros")
+    finally:
+        set_llm_provider(None)
+
+    assert turn["actions"][0]["status"] == "needs_clarification"
+    assert (await client.get("/api/expenses", headers=auth(token))).json() == []

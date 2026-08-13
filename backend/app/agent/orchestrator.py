@@ -21,7 +21,7 @@ from app.agent.tools.registry import all_schemas, get_tool
 from app.config import get_settings
 from app.core.errors import AlmaError
 from app.core.logging import log_event
-from app.core.time import utcnow
+from app.core.time import ensure_utc, utcnow
 from app.models import AuditLog, Conversation, MemoryItem, Message, PendingAction, User
 
 logger = logging.getLogger("alma.agent")
@@ -225,6 +225,16 @@ async def resolve_pending(
     if action.status != "en_attente":
         return ToolResult("failure", "Cette action a deja ete traitee.")
     request_id = uuid.uuid4().hex[:12]
+    if ensure_utc(action.expires_at) < utcnow():
+        # La confirmation doit porter sur une action que la personne a encore en tete.
+        action.status = "expire"
+        action.resolved_at = utcnow()
+        await _audit(session, user.id, request_id, "pending_action", "expire", action.tool_name)
+        await session.commit()
+        return ToolResult(
+            "failure",
+            "Cette demande est trop ancienne, je ne l'execute pas. Redis-la moi si tu la veux toujours.",
+        )
     if not approved:
         action.status = "refuse"
         action.resolved_at = utcnow()

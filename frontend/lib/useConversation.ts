@@ -4,7 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ActionEnAttente, type ReponseAgent } from "@/lib/api";
 import { MoteurDictee, dicteeDisponible, lire, prechargerVoix, stopperLecture } from "@/lib/voix";
 
-export type EtatVocal = "repos" | "ecoute" | "reflexion" | "parole";
+export type EtatVocal =
+  | "repos" // prete, rien en cours
+  | "ecoute"
+  | "reflexion"
+  | "parole"
+  | "attente_confirmation" // une action sensible attend un accord explicite
+  | "erreur";
 export type Bulle = { role: "user" | "assistant"; content: string };
 
 type Options = {
@@ -78,16 +84,19 @@ export function useConversation({ lectureAuto, apresTour }: Options) {
 
         // Une action attend un accord: on rend la main plutot que de relancer le micro,
         // parce qu'un « oui » dicte ne doit jamais valider un envoi a la place d'un appui.
-        if (reprendreEcoute && resultat.pending.length === 0) {
+        if (resultat.pending.length > 0) {
+          // Une action sensible attend un accord: la boucle s'arrete et l'etat le montre.
+          setMainsLibres(false);
+          setEtat("attente_confirmation");
+        } else if (reprendreEcoute) {
           moteur.current?.demarrer();
           setEtat("ecoute");
         } else {
           setEtat("repos");
-          if (resultat.pending.length > 0) setMainsLibres(false);
         }
       } catch {
         setErreur("Je n'ai pas pu joindre Alma. Verifie ta connexion et reessaie.");
-        setEtat("repos");
+        setEtat("erreur");
       } finally {
         occupe.current = false;
       }
@@ -105,7 +114,7 @@ export function useConversation({ lectureAuto, apresTour }: Options) {
       onParoleDetectee: stopperLecture,
       onErreur: (message) => {
         setErreur(message);
-        setEtat("repos");
+        setEtat("erreur");
         setMainsLibres(false);
       },
       onArret: () => setEtat((actuel) => (actuel === "ecoute" ? "repos" : actuel)),
@@ -142,9 +151,23 @@ export function useConversation({ lectureAuto, apresTour }: Options) {
     });
   }, [etat, demarrerEcoute]);
 
-  const retirerAttente = useCallback((id: string, message: string) => {
-    setBulles((liste) => [...liste, { role: "assistant", content: message }]);
-    setAttente((liste) => liste.filter((action) => action.id !== id));
+  const retirerAttente = useCallback(
+    (id: string, message: string) => {
+      setBulles((liste) => [...liste, { role: "assistant", content: message }]);
+      setAttente((liste) => {
+        const restantes = liste.filter((action) => action.id !== id);
+        setEtat(restantes.length > 0 ? "attente_confirmation" : "repos");
+        return restantes;
+      });
+      if (lectureAutoRef.current && message) void lire(message);
+    },
+    [],
+  );
+
+  /** Coupe la parole d'Alma. La personne doit pouvoir l'interrompre a tout moment. */
+  const interrompre = useCallback(() => {
+    stopperLecture();
+    setEtat((actuel) => (actuel === "parole" ? "repos" : actuel));
   }, []);
 
   return {
@@ -160,5 +183,6 @@ export function useConversation({ lectureAuto, apresTour }: Options) {
     arreterEcoute,
     basculerMainsLibres,
     retirerAttente,
+    interrompre,
   };
 }

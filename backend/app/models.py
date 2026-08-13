@@ -3,7 +3,7 @@ systematiquement dans les requetes (voir app/services et app/agent/tools)."""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -15,6 +15,15 @@ from app.db import Base
 
 def _uuid() -> str:
     return str(uuid.uuid4())
+
+
+# Duree de validite d'une action en attente. Passe ce delai, la personne n'a plus le message
+# sous les yeux: un « oui » ne se rapporterait plus a rien de precis.
+DELAI_CONFIRMATION = timedelta(minutes=10)
+
+
+def default_expiration() -> datetime:
+    return utcnow() + DELAI_CONFIRMATION
 
 
 class TimestampMixin:
@@ -208,6 +217,7 @@ class PendingAction(Base):
     risk: Mapped[str] = mapped_column(String(10), default="high")
     status: Mapped[str] = mapped_column(String(12), default="en_attente")  # en_attente | confirme | refuse | expire
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=default_expiration)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -225,6 +235,49 @@ class PushSubscription(Base, TimestampMixin):
     auth: Mapped[str] = mapped_column(EncryptedString(512))
     appareil: Mapped[str] = mapped_column(String(120), default="Cet appareil")
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ConnectedAccount(Base, TimestampMixin):
+    """Compte externe connecte par un utilisateur (Google, Microsoft).
+
+    Les jetons sont chiffres au repos par le meme mecanisme que les contacts (Fernet). Un seul
+    compte par service et par utilisateur: reconnecter remplace la connexion precedente.
+    """
+
+    __tablename__ = "connected_accounts"
+    __table_args__ = (UniqueConstraint("user_id", "provider", name="uq_connexion_user_provider"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(20), index=True)  # google | microsoft
+    provider_account_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Libelle affichable (adresse du compte). Sert uniquement a ce que la personne reconnaisse
+    # quel compte est connecte; ce n'est pas un secret.
+    account_label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    access_token: Mapped[str | None] = mapped_column(EncryptedString(4000), nullable=True)
+    refresh_token: Mapped[str | None] = mapped_column(EncryptedString(4000), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scopes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+
+
+class OAuthState(Base):
+    """Jeton anti-falsification d'un parcours de connexion en cours.
+
+    Stocke en base plutot qu'en cookie: cela permet de le lier a l'utilisateur, de lui donner une
+    duree de vie courte et de le consommer une seule fois. Seule son empreinte est conservee, de
+    sorte qu'une lecture de la base ne permette pas de rejouer un parcours en cours.
+    """
+
+    __tablename__ = "oauth_states"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(20))
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    redirect_uri: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuditLog(Base):

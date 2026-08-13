@@ -10,6 +10,8 @@
 - [ ] Frontend et backend derriere le meme domaine (sinon le cookie de session ne circule pas)
 - [ ] `alembic upgrade head` execute avant le premier demarrage
 - [ ] Une seule instance avec `SCHEDULER_ENABLED=true`
+- [ ] `PUBLIC_BASE_URL` en https, identique aux adresses de redirection declarees chez Google et Microsoft
+- [ ] `GOOGLE_REFRESH_TOKEN` et `MS_REFRESH_TOKEN` vides sur une instance a plusieurs comptes
 - [ ] Cles VAPID generees et stockees dans le coffre si les notifications sont voulues
 - [ ] Sauvegardes PostgreSQL activees et restauration testee
 
@@ -50,7 +52,7 @@ geres hors du code.
    `DATABASE_URL=postgresql+asyncpg://user:mdp@serveur.postgres.database.azure.com:5432/alma?ssl=require`
 2. **Registre**: pousser les deux images dans Azure Container Registry.
 3. **Secrets**: Key Vault pour `JWT_SECRET`, `ENCRYPTION_KEY`, `ANTHROPIC_API_KEY`,
-   `VAPID_PRIVATE_KEY`, les identifiants OAuth. Les exposer a l'application via une identite manageeee, pas en variables en clair.
+   `VAPID_PRIVATE_KEY`, `GOOGLE_CLIENT_SECRET`, `MS_CLIENT_SECRET`. Les exposer a l'application via une identite manageeee, pas en variables en clair.
 4. **Applications**:
    - `alma-backend`: port 8000, sonde de disponibilite sur `/health`,
      **une seule replica** tant que le planificateur tourne dans le processus (`min=1`, `max=1`).

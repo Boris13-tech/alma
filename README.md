@@ -142,13 +142,30 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 L'application demarre et fonctionne sans aucune integration externe: calendrier local, rappels
 dans l'application, modele en mode mock. Chaque integration s'active independamment.
 
-### Modele de langage
+### Modele de langage: passer du mode reduit au mode reel
+
+C'est le reglage qui change tout. Sans lui, Alma ne reconnait qu'une poignee de tournures.
 
 ```
 LLM_PROVIDER=anthropic
 ANTHROPIC_API_KEY=sk-ant-...
 ANTHROPIC_MODEL=claude-sonnet-4-5
+ANTHROPIC_TIMEOUT_SECONDS=30
 ```
+
+Trente secondes est la valeur recommandee: au-dela, une personne qui a parle croit que rien ne
+fonctionne. Le reglage reste modifiable.
+
+| | `LLM_PROVIDER=mock` | `LLM_PROVIDER=anthropic` |
+| --- | --- | --- |
+| Cle requise | non | oui |
+| Reseau requis | non | oui |
+| Comprend une phrase inattendue | non | oui |
+| Usage | developpement, CI, tests | usage quotidien reel |
+
+Les deux passent par exactement le meme code d'agent, les memes outils et les memes
+confirmations: seule la comprehension du langage change. Les reglages d'Alma affichent un
+avertissement tant que le mode reduit est actif.
 
 ### E-mail, option SMTP (la plus rapide)
 
@@ -169,10 +186,42 @@ SMTP_FROM=alma@example.com
 4. Renseigner `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_REFRESH_TOKEN`, puis
    `EMAIL_PROVIDER=microsoft_graph` et/ou `CALENDAR_PROVIDER=microsoft_graph`.
 
-### Google Calendar
+### Relier un agenda: Google ou Microsoft
 
-Scope `https://www.googleapis.com/auth/calendar`, puis `GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` et `CALENDAR_PROVIDER=google`.
+Chaque personne relie son propre compte depuis Reglages > Mes comptes. Cote serveur, il suffit de
+declarer l'application une fois.
+
+**Google**: console Google Cloud, API et services, Identifiants, ID client OAuth de type
+application Web. Adresse de redirection autorisee:
+
+```
+PUBLIC_BASE_URL + /api/connexions/google/callback
+```
+
+**Microsoft**: portail Azure, Entra ID, Inscriptions d'applications, Authentification, plateforme
+Web. URI de redirection:
+
+```
+PUBLIC_BASE_URL + /api/connexions/microsoft/callback
+```
+
+Puis renseigner `PUBLIC_BASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MS_CLIENT_ID`,
+`MS_CLIENT_SECRET`, `MS_TENANT_ID`. L'adresse declaree doit correspondre au caractere pres.
+
+Sans aucun compte relie, le calendrier local prend le relais: Alma reste utilisable.
+
+La marche a suivre detaillee, et surtout la maniere de **verifier que ca marche vraiment** (le
+resultat est relu dans l'agenda distant, pas deduit d'un code 200), sont dans
+[docs/VALIDATION_REELLE.md](docs/VALIDATION_REELLE.md):
+
+```bash
+cd backend
+python scripts/valider_connexion.py --utilisateur ton.adresse@exemple.fr --service google
+```
+
+`GOOGLE_REFRESH_TOKEN` et `MS_REFRESH_TOKEN` subsistent comme repli pour les installations
+mono-utilisateur anterieures, et ne sont jamais utilises quand un compte est relie. Sur une
+instance partagee, laisser ces variables vides.
 
 ### Notifications sur le telephone (Web Push)
 
@@ -204,13 +253,19 @@ n'entre dans le depot.
 
 ```bash
 cd backend
-python -m pytest -q          # 62 tests
+python -m pytest -q          # 235 tests
 python -m ruff check .       # lint
 
 cd ../frontend
 npm run typecheck            # TypeScript strict
 npm run build                # build de production
 ```
+
+Les fournisseurs externes (Anthropic, SMTP, Microsoft Graph, Google Calendar, Microsoft Calendar,
+WhatsApp Cloud, echange de jetons OAuth) sont testes par un transport simule: c'est le vrai code d'appel, le
+vrai format de reponse de l'API Messages et la vraie gestion d'erreur qui sont exerces, sans cle
+et sans reseau. Les phrases du critere de reussite (rappel, courses, agenda, budget, message,
+e-mail) sont rejouees de bout en bout par ce chemin dans `tests/test_parcours_utilisateur.py`.
 
 Ce que les tests verifient reellement, entre autres: l'isolation stricte entre utilisateurs, le
 chiffrement effectif des donnees de contact en base (verifie par lecture SQL brute), la matrice
@@ -263,6 +318,12 @@ planifiee, calendrier local, liste de courses categorisee, depenses et resume pa
 planification des revisions, contacts chiffres, permissions a trois niveaux, file d'actions a
 confirmer, comptes et sessions, interface voice-first complete (dictee et lecture par le
 navigateur), Docker, migrations.
+
+**Teste au niveau du code, jamais contre le vrai service**: SMTP, Microsoft Graph, Google
+Calendar, Microsoft Calendar, WhatsApp Cloud et l'echange de jetons OAuth. Les tests prouvent que
+les requetes sont construites conformement aux contrats documentes et que toutes les erreurs sont
+traitees; ils ne prouvent pas que ces services les acceptent. Seul un envoi reel avec un compte
+reel le montrerait.
 
 **Ecrit et pret, mais qui demande une configuration externe pour fonctionner**: envoi d'e-mail
 (SMTP ou Microsoft Graph), envoi de message (WhatsApp Cloud), calendrier Microsoft ou Google,

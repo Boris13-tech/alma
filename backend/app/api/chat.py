@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.orchestrator import resolve_pending, run_turn
 from app.api.deps import get_current_user, rate_limit
+from app.core.time import utcnow
 from app.db import get_session
 from app.models import Conversation, Message, PendingAction, User
 from app.schemas import ChatRequest, ChatResponse, ConversationOut, MessageOut, PendingOut
@@ -76,7 +77,12 @@ async def list_pending(
     user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
 ) -> list[PendingOut]:
     rows = await session.execute(
-        select(PendingAction).where(PendingAction.user_id == user.id, PendingAction.status == "en_attente")
+        select(PendingAction)
+        .where(
+            PendingAction.user_id == user.id,
+            PendingAction.status == "en_attente",
+            PendingAction.expires_at > utcnow(),
+        )
         .order_by(PendingAction.created_at.desc())
     )
     return [PendingOut(id=a.id, tool=a.tool_name, summary=a.summary, risk=a.risk) for a in rows.scalars().all()]

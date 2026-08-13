@@ -17,10 +17,11 @@ class DisabledEmailProvider:
         )
 
 
-def get_email_provider() -> EmailProvider:
+def get_email_provider(contexte: object | None = None) -> EmailProvider:
+    """contexte: ContexteUtilisateur, requis par Microsoft Graph qui envoie au nom d'un compte."""
     provider = get_settings().email_provider
-    if provider == "microsoft_graph":
-        return MicrosoftGraphEmailProvider()
+    if provider in ("microsoft_graph", "graph"):
+        return MicrosoftGraphEmailProvider(contexte)  # type: ignore[arg-type]
     if provider == "smtp":
         return SmtpEmailProvider()
     return DisabledEmailProvider()

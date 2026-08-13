@@ -43,6 +43,8 @@ PostgreSQL 16 (SQLAlchemy 2 async + Alembic)
 - **Conversation**: `conversations`, `messages` (le champ `blocks` conserve les blocs bruts du
   modele, ce qui permet de rejouer un historique fidele, outils compris).
 - **Memoire**: `memory_items` (cle unique par utilisateur, categorie, activable).
+- **Comptes externes**: `connected_accounts` (un compte par service et par utilisateur, jetons
+  chiffres), `oauth_states` (parcours de connexion en cours, empreinte seule, usage unique).
 - **Notifications**: `push_subscriptions` (un appareil abonne, endpoint et cles chiffres au repos,
   empreinte SHA-256 de l'endpoint pour reconnaitre un abonnement sans le dechiffrer).
 - **Vie quotidienne**: `tasks`, `reminders`, `shopping_items`, `expenses`, `budgets`,
@@ -52,6 +54,22 @@ PostgreSQL 16 (SQLAlchemy 2 async + Alembic)
 
 Le temps est stocke en UTC partout. La conversion vers le fuseau de l'utilisatrice se fait a
 l'affichage et dans les outils (`app/core/time.py`).
+
+## Chaine complete
+
+```
+Personne
+  -> Frontend (dictee, etats vocaux)
+  -> API REST
+  -> Agent (orchestrateur, permissions, garde)
+  -> LLM (anthropic | mock)
+  -> Outils (27, chacun avec son niveau de risque)
+  -> Fournisseurs (e-mail, messagerie, calendrier, notifications)
+  -> Services externes
+```
+
+Un seul chemin, quel que soit le fournisseur de modele: le mode reduit et le mode reel partagent
+l'agent, les outils et les confirmations.
 
 ## Flux d'un tour de conversation
 
@@ -97,6 +115,35 @@ La confirmation se resout ensuite hors du tour, via
 Parti pris graphique: corps de texte a 18 px, cibles tactiles d'au moins 56 px, contraste eleve,
 police Atkinson Hyperlegible (concue pour la basse vision), animations desactivees si
 `prefers-reduced-motion` est demande.
+
+## Appels sortants
+
+Tous les fournisseurs HTTP passent par `app/providers/http.py`, qui remplit trois roles:
+
+- un seul endroit definit le delai d'attente;
+- les pannes reseau et les delais depasses sont convertis en `ProviderFailure`, ce qui garantit
+  qu'aucune exception httpx brute ne remonte jusqu'a l'agent: un outil echoue toujours avec un
+  message comprehensible;
+- les tests branchent un transport simule sur cette fabrique pour exercer le vrai code d'appel
+  sans joindre les services distants.
+
+La lecture des reponses passe par `lire_json`, car une passerelle en panne renvoie souvent du HTML
+avec un code 200.
+
+## Choix du calendrier, par utilisateur
+
+```
+Utilisateur A --> compte Google connecte    --> Google Calendar de A
+Utilisateur B --> compte Microsoft connecte --> Outlook de B
+Utilisateur C --> aucune connexion          --> calendrier local
+```
+
+`get_calendar_provider_for_user(session, user)` applique cet ordre: connexion de la personne,
+puis reglage global `CALENDAR_PROVIDER`, puis calendrier local qui fonctionne toujours. Deux
+personnes peuvent donc utiliser des services differents sur la meme instance.
+
+Le contrat `CalendarProvider` portait deja `user_id` dans ses signatures; seule la construction du
+fournisseur a change. Les outils de l'agent n'ont pas eu besoin d'etre repenses.
 
 ## Points d'extension
 

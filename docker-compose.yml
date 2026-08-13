@@ -17,6 +17,8 @@ services:
 
   backend:
     build: ./backend
+    volumes:
+      - ./.env.example:/.env.example:ro
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://alma:alma@db:5432/alma

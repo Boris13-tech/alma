@@ -101,7 +101,7 @@ def parse_french_datetime(text: str, tz_name: str = "Europe/Paris", now: datetim
     if hm and hour < 8 and re.search(r"\b(soir|ce soir|apres-midi|après-midi)\b", raw):
         hour += 12
     candidate = day.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if candidate <= local_now and not re.search(r"demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche", raw):
+    if candidate <= local_now and not re.search(r"aujourd'hui|ce soir|tout a l'heure|demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche", raw):
         candidate += timedelta(days=1)
     return ensure_utc(candidate)
 

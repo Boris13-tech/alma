@@ -1,37 +1,25 @@
-"""Obtention d'un jeton d'acces Google par refresh token (OAuth 2.0)."""
+"""Obtention d'un jeton Google a partir du jeton global d'environnement.
+
+Module deprecie. La voie normale est desormais la connexion que l'utilisateur etablit lui-meme
+depuis les reglages, geree par app/providers/user_tokens.py. Ce module reste pour les
+installations mono-utilisateur configurees avant l'arrivee des comptes connectes.
+"""
 from __future__ import annotations
 
-import time
-
-import httpx
-
 from app.config import get_settings
-from app.core.errors import ProviderFailure, ProviderNotConfigured
+from app.core.errors import ProviderNotConfigured
+from app.providers.oauth_flow import GOOGLE, rafraichir_le_jeton
 
-_cache: tuple[str, float] | None = None
+GRAPH_ROOT = "https://graph.microsoft.com/v1.0"
 
 
-async def get_google_token() -> str:
-    global _cache
+async def obtenir_jeton_global() -> str:
+    """Jeton issu de la configuration globale. Aucun contexte utilisateur: usage deprecie."""
     settings = get_settings()
-    if not (settings.google_client_id and settings.google_client_secret and settings.google_refresh_token):
+    repli = settings.google_refresh_token
+    if not repli:
         raise ProviderNotConfigured(
-            "Google n'est pas configure (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN)."
+            "Aucun compte Google n'est connecte, et aucun jeton global n'est configure."
         )
-    if _cache and _cache[1] > time.time() + 60:
-        return _cache[0]
-    async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.post(
-            "https://oauth2.googleapis.com/token",
-            data={
-                "client_id": settings.google_client_id,
-                "client_secret": settings.google_client_secret,
-                "refresh_token": settings.google_refresh_token,
-                "grant_type": "refresh_token",
-            },
-        )
-    if response.status_code != 200:
-        raise ProviderFailure(f"Echec d'authentification Google ({response.status_code}).")
-    payload = response.json()
-    _cache = (payload["access_token"], time.time() + int(payload.get("expires_in", 3600)))
-    return _cache[0]
+    charge = await rafraichir_le_jeton(GOOGLE, repli)
+    return charge["access_token"]

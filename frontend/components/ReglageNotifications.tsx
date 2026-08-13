@@ -11,7 +11,8 @@ import {
 
 const EXPLICATIONS: Record<EtatNotifications, string> = {
   non_supporte: "Ce navigateur ne gere pas les notifications. Sur iPhone, ajoute d'abord Alma a l'ecran d'accueil.",
-  non_configure: "Les notifications ne sont pas activees sur ce serveur.",
+  non_configure:
+    "Les rappels sur cet appareil ne sont pas encore actives par la personne qui a installe Alma.",
   refuse: "Les notifications sont bloquees. Autorise-les dans les reglages du navigateur pour ce site.",
   inactif: "Active-les pour recevoir tes rappels a l'heure, meme quand l'application est fermee.",
   actif: "Tes rappels arrivent sur cet appareil, meme application fermee.",
