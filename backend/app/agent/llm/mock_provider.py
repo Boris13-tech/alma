@@ -1,4 +1,4 @@
-﻿"""Fournisseur LLM deterministe pour le developpement hors ligne et les tests.
+"""Fournisseur LLM deterministe pour le developpement hors ligne et les tests.
 
 Il ne remplace pas un vrai modele: il couvre un jeu d'intentions frequentes en francais.
 Selectionne par LLM_PROVIDER=mock, jamais actif quand ANTHROPIC_API_KEY est configure.
@@ -204,7 +204,11 @@ class MockProvider:
             when = parse_french_datetime(raw, self.timezone)
             return [_call("get_daily_plan", {"date": when.isoformat() if when else ""})]
 
-        if re.search(r"(mes taches|mes tâches|quelles sont mes taches|quelles sont mes tâches|qu'est-ce que je dois faire aujourd'hui|que dois-je faire aujourd'hui|que dois-je faire)", raw):
+        pattern_taches = (
+            r"(mes taches|mes tâches|quelles sont mes taches|quelles sont mes tâches|"
+            r"qu'est-ce que je dois faire aujourd'hui|que dois-je faire aujourd'hui|que dois-je faire)"
+        )
+        if re.search(pattern_taches, raw):
             scope = "semaine" if "semaine" in raw else "aujourdhui"
             return [_call("list_tasks", {"scope": scope})]
         if m:
