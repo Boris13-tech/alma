@@ -10,11 +10,12 @@ from fastapi.responses import JSONResponse
 
 from app import scheduler
 from app.agent.tools import registry  # noqa: F401  (enregistre les outils)
-from app.api import auth, chat, lists, personal, push, tasks
+from app.api import auth, chat, connexions, lists, personal, push, tasks
 from app.config import get_settings
 from app.core.errors import AlmaError
 from app.core.logging import configure_logging, log_event
 from app.db import Base, engine
+from app.providers import oauth_flow
 
 logger = logging.getLogger("alma.app")
 _scheduler_state: dict = {}
@@ -64,7 +65,8 @@ def create_app() -> FastAPI:
     async def handle_alma_error(request: Request, exc: AlmaError) -> JSONResponse:
         return JSONResponse(status_code=502, content={"detail": str(exc)})
 
-    routeurs = (auth.router, chat.router, tasks.router, lists.router, personal.router, push.router)
+    routeurs = (auth.router, chat.router, tasks.router, lists.router, personal.router,
+                push.router, connexions.router)
     for router in routeurs:
         app.include_router(router, prefix=settings.api_prefix)
 
@@ -81,6 +83,10 @@ def create_app() -> FastAPI:
             "messaging_enabled": settings.message_provider != "disabled",
             "calendar_provider": settings.calendar_provider,
             "push_enabled": settings.push_enabled,
+            "connexions_disponibles": [
+                nom for nom, service in oauth_flow.SERVICES.items()
+                if getattr(settings, "google_client_id" if nom == "google" else "ms_client_id", None)
+            ],
         }
 
     return app

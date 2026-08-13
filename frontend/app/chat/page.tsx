@@ -92,6 +92,7 @@ export default function Conversation() {
             disponible={conversation.disponible}
             mainsLibres={conversation.mainsLibres}
             onAppui={conversation.basculerEcoute}
+          onInterrompre={conversation.interrompre}
             onMainsLibres={conversation.basculerMainsLibres}
             taille="petit"
           />

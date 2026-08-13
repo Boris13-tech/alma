@@ -18,7 +18,7 @@ en-tete `Authorization: Bearer <jeton>`. Toutes les routes hors `/health`, `/api
 | `POST` | `/api/chat/message` | Envoyer un message a l'agent |
 | `GET` | `/api/chat/conversations` | Liste des conversations |
 | `GET` | `/api/chat/conversations/{id}` | Messages d'une conversation |
-| `GET` | `/api/chat/pending` | Actions en attente d'accord |
+| `GET` | `/api/chat/pending` | Actions en attente d'accord, expirees exclues |
 | `POST` | `/api/chat/pending/{id}/confirm` | Autoriser et executer l'action |
 | `POST` | `/api/chat/pending/{id}/reject` | Refuser l'action |
 | `GET` `POST` | `/api/tasks` | Lister, creer une tache |
@@ -40,6 +40,10 @@ en-tete `Authorization: Bearer <jeton>`. Toutes les routes hors `/health`, `/api
 | `POST` | `/api/push/subscribe` | Abonner cet appareil (idempotent) |
 | `POST` | `/api/push/unsubscribe` | Desabonner cet appareil |
 | `POST` | `/api/push/test` | Envoyer une notification de verification |
+| `GET` | `/api/connexions` | Etat des comptes relies (aucun jeton) |
+| `GET` | `/api/connexions/{service}/start` | Prepare un parcours et renvoie l'adresse a ouvrir |
+| `GET` | `/api/connexions/{service}/callback` | Retour du service, valide le state, enregistre |
+| `DELETE` | `/api/connexions/{service}` | Detache le compte et efface les jetons |
 | `GET` | `/api/config` | Integrations actives, pour que l'interface n'offre rien d'indisponible |
 | `GET` | `/health` | Sonde de disponibilite |
 
@@ -108,6 +112,25 @@ Si aucun canal de messagerie n'est configure, la reponse est honnete:
  "message": "Je n'ai pas reussi a envoyer le message: Aucun canal de messagerie n'est configure..."}
 ```
 
+### Comptes connectes
+
+`GET /api/connexions` ne renvoie jamais de jeton:
+
+```json
+[
+  {"provider": "google", "connected": true, "account": "tantine@example.com",
+   "connected_since": "2026-08-11T18:00:00+00:00"},
+  {"provider": "microsoft", "connected": false, "account": null, "connected_since": null}
+]
+```
+
+`GET /api/connexions/google/start` renvoie `{"url": "https://accounts.google.com/..."}`. Le
+navigateur navigue ensuite vers cette adresse. Le retour se fait sur `/callback`, qui redirige
+vers l'interface avec `?connexion=google&resultat=succes` ou `resultat=echec`: aucun jeton, aucun
+detail technique.
+
+`{service}` est valide contre une liste fermee (`google`, `microsoft`); toute autre valeur donne 404.
+
 ## Codes d'erreur
 
 | Code | Signification |
@@ -119,3 +142,6 @@ Si aucun canal de messagerie n'est configure, la reponse est honnete:
 | 429 | Limite de debit atteinte |
 | 502 | Un fournisseur externe a echoue |
 | 503 | Notifications demandees alors que le serveur n'a pas de cles VAPID |
+
+Une confirmation portant sur une action de plus de dix minutes renvoie 200 avec
+`{"status": "failure"}` et un message explicite: l'action est refusee, pas executee.

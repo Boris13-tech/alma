@@ -71,6 +71,7 @@ export default function Accueil() {
           disponible={conversation.disponible}
           mainsLibres={conversation.mainsLibres}
           onAppui={conversation.basculerEcoute}
+          onInterrompre={conversation.interrompre}
           onMainsLibres={conversation.basculerMainsLibres}
         />
         <a href="/chat" className="text-base underline underline-offset-4">

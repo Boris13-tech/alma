@@ -12,6 +12,7 @@ from app.providers.email.base import EmailMessage
 from app.providers.email.factory import get_email_provider
 from app.providers.messaging.base import OutboundMessage
 from app.providers.messaging.factory import get_message_provider
+from app.providers.user_tokens import ContexteUtilisateur
 
 logger = logging.getLogger("alma.comms")
 
@@ -48,7 +49,7 @@ async def send_email(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     body = (args.get("body") or "").strip()
     if not subject or not body:
         return clarify("Il me faut un objet et un contenu pour l'e-mail.")
-    provider = get_email_provider()
+    provider = get_email_provider(ContexteUtilisateur(session=ctx.session, user_id=ctx.user.id))
     try:
         result = await provider.send(EmailMessage(to=address, subject=subject, body=body))
     except ProviderNotConfigured as exc:

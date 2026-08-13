@@ -68,23 +68,60 @@ async def create_task(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
 )
 async def list_tasks(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     scope = args.get("scope") or "aujourdhui"
-    query = select(Task).where(Task.user_id == ctx.user.id, Task.status == "a_faire")
     now = utcnow()
+
+    query = select(Task).where(
+        Task.user_id == ctx.user.id,
+    )
+
     if scope == "aujourdhui":
         start, end = local_day_bounds(now, ctx.user.timezone)
-        query = query.where(Task.due_at >= start, Task.due_at < end)
+        query = query.where(
+            Task.due_at >= start,
+            Task.due_at < end,
+        )
     elif scope == "semaine":
         start, _ = local_day_bounds(now, ctx.user.timezone)
-        query = query.where(Task.due_at >= start, Task.due_at < start + timedelta(days=7))
+        query = query.where(
+            Task.due_at >= start,
+            Task.due_at < start + timedelta(days=7),
+        )
     elif scope == "en_retard":
         query = query.where(Task.due_at < now)
-    rows = list((await ctx.session.execute(query.order_by(Task.due_at))).scalars().all())
-    items = [{"id": t.id, "title": t.title, "due_at": t.due_at.isoformat() if t.due_at else None,
-              "priority": t.priority} for t in rows]
-    if not items:
-        return ok("Aucune tache pour cette periode.", tasks=[])
-    resume = ", ".join(f"{t.title} ({_fmt(ctx, t.due_at)})" for t in rows[:10])
-    return ok(f"{len(items)} tache(s): {resume}.", tasks=items)
+    elif scope != "toutes":
+        return clarify("Quelle periode dois-je utiliser : aujourd'hui, semaine, en retard ou toutes ?")
+
+    rows = list(
+        (
+            await ctx.session.execute(
+                query.order_by(Task.due_at)
+            )
+        ).scalars().all()
+    )
+
+    data = {
+        "tasks": [
+            {
+                "id": task.id,
+                "title": task.title,
+                "due_at": task.due_at.isoformat() if task.due_at else None,
+                "status": task.status,
+            }
+            for task in rows
+        ]
+    }
+
+    if not rows:
+        return ok("Aucune tache trouvee.", **data)
+
+    message = "; ".join(
+        f"{_fmt(ctx, task.due_at)} {task.title}"
+        if task.due_at
+        else task.title
+        for task in rows
+    )
+
+    return ok(message, **data)
 
 
 @tool(
@@ -159,7 +196,7 @@ async def _find_task(ctx: ToolContext, args: dict[str, Any]) -> Task | ToolResul
         ).scalars().all()
     )
     if not rows:
-        return fail(f"Aucune tache ne correspond a « {query} ».")
+        return fail(f"Aucune tache ne correspond a Â« {query} Â».")
     if len(rows) > 1:
         return clarify("Plusieurs taches correspondent: " + ", ".join(t.title for t in rows[:5]) + ". Laquelle ?")
     return rows[0]
@@ -211,8 +248,11 @@ async def get_daily_plan(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
                                     CalendarEvent.start_at >= start, CalendarEvent.start_at < end)
         .order_by(CalendarEvent.start_at))).scalars().all())
     tasks = list((await ctx.session.execute(
-        select(Task).where(Task.user_id == ctx.user.id, Task.status == "a_faire",
-                           Task.due_at >= start, Task.due_at < end).order_by(Task.due_at))).scalars().all())
+        select(Task).where(
+            Task.user_id == ctx.user.id,
+            Task.due_at >= start,
+            Task.due_at < end,
+        ).order_by(Task.due_at))).scalars().all())
     reminders = list((await ctx.session.execute(
         select(Reminder).where(Reminder.user_id == ctx.user.id, Reminder.status == "planifie",
                                Reminder.trigger_at >= start, Reminder.trigger_at < end)

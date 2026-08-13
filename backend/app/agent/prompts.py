@@ -34,11 +34,19 @@ def build_system_prompt(user: User, memories: list[MemoryItem]) -> str:
         tz=user.timezone,
     )
     if user.memory_enabled and memories:
-        facts = "\n".join(f"- {m.key}: {m.value}" for m in memories[:40])
+        par_categorie: dict[str, list[str]] = {}
+        for element in memories[:60]:
+            par_categorie.setdefault(element.category, []).append(f"{element.key}: {element.value}")
+        blocs = "\n".join(
+            f"{categorie}:\n" + "\n".join(f"  - {ligne}" for ligne in lignes)
+            for categorie, lignes in sorted(par_categorie.items())
+        )
         base += (
-            "\nCe que tu sais deja d'elle (memoire validee, utilisable librement):\n"
-            f"{facts}\n"
-            "Memorise une nouvelle information seulement si elle est durable et utile au quotidien.\n"
+            "\nCe qu'elle t'a dit d'elle, et que tu peux utiliser librement:\n"
+            f"{blocs}\n"
+            "Ces informations viennent d'elle. N'en deduis rien qu'elle n'ait pas dit, et ne les "
+            "completes jamais par supposition. Memorise une information nouvelle seulement si elle "
+            "est durable, utile au quotidien, et explicitement donnee.\n"
         )
     elif not user.memory_enabled:
         base += "\nLa memoire est desactivee: ne cherche pas a retenir d'informations.\n"

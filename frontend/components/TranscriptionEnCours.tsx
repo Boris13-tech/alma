@@ -13,10 +13,13 @@ export default function TranscriptionEnCours({
   etat: EtatVocal;
   texte: string;
 }) {
-  if (etat === "repos") return null;
-  const contenu =
-    texte ||
-    (etat === "ecoute" ? "Je t'ecoute..." : etat === "reflexion" ? "Un instant..." : "");
+  if (etat === "repos" || etat === "erreur") return null;
+  const attentes: Partial<Record<EtatVocal, string>> = {
+    ecoute: "Je t'ecoute...",
+    reflexion: "Un instant...",
+    attente_confirmation: "J'attends ton accord.",
+  };
+  const contenu = texte || attentes[etat] || "";
   if (!contenu) return null;
 
   return (

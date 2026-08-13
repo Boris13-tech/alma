@@ -14,14 +14,22 @@ _FORBIDDEN = ("mot de passe", "carte bancaire", "iban", "code pin", "numero de s
 @tool(
     name="remember",
     description=(
-        "Memorise une information utile et durable sur l'utilisateur (preference, habitude, horaire). "
-        "N'utilise cet outil que pour ce qui sert au quotidien, jamais pour un secret."
+        "Memorise une information que l'utilisateur donne explicitement sur lui-meme ou sur ses "
+        "proches: preference, personne, habitude, horaire, contexte utile. "
+        "N'invente jamais: ne memorise que ce qui a ete dit. Jamais de secret ni de donnee bancaire."
     ),
     parameters=schema_of(
         {
             "key": {"type": "string", "description": "Identifiant court, ex 'boisson_preferee'"},
             "value": {"type": "string"},
-            "category": {"type": "string", "enum": ["preference", "habitude", "horaire", "sante", "etudes", "general"]},
+            "category": {
+                "type": "string",
+                "enum": ["preference", "personne", "habitude", "horaire", "sante", "etudes", "contexte", "general"],
+                "description": (
+                    "personne pour un proche ou un professionnel, habitude pour un rythme regulier, "
+                    "contexte pour ce qui aide a comprendre le quotidien"
+                ),
+            },
         },
         ["key", "value"],
     ),

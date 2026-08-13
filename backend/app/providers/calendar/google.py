@@ -8,7 +8,8 @@ import httpx
 from app.core.errors import ProviderFailure
 from app.core.time import ensure_utc
 from app.providers.calendar.base import CalendarEventDTO
-from app.providers.google_auth import get_google_token
+from app.providers.http import client_http, echec_reseau, lire_json
+from app.providers.user_tokens import ContexteUtilisateur, get_google_token
 
 API_ROOT = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 
@@ -19,10 +20,15 @@ def _parse(node: dict) -> datetime:
 
 
 class GoogleCalendarProvider:
+    """Le contexte porte l'utilisateur: chaque requete part avec le jeton de son proprietaire."""
+
     name = "google"
 
+    def __init__(self, contexte: ContexteUtilisateur) -> None:
+        self._contexte = contexte
+
     async def _headers(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {await get_google_token()}"}
+        return {"Authorization": f"Bearer {await get_google_token(self._contexte)}"}
 
     async def list_events(self, user_id: str, start: datetime, end: datetime) -> list[CalendarEventDTO]:
         params = {
@@ -32,8 +38,12 @@ class GoogleCalendarProvider:
             "orderBy": "startTime",
             "maxResults": "50",
         }
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.get(API_ROOT, headers=await self._headers(), params=params)
+        try:
+            async with client_http() as http:
+                response = await http.get(API_ROOT, headers=await self._headers(), params=params)
+        except httpx.HTTPError as exc:
+            raise echec_reseau("Google Calendar", exc) from exc
+
         if response.status_code != 200:
             raise ProviderFailure(f"Google Calendar a refuse la lecture ({response.status_code}).")
         return [
@@ -45,7 +55,7 @@ class GoogleCalendarProvider:
                 location=item.get("location"),
                 description=item.get("description"),
             )
-            for item in response.json().get("items", [])
+            for item in lire_json("Google Calendar", response).get("items", [])
         ]
 
     async def create_event(self, user_id: str, event: CalendarEventDTO) -> CalendarEventDTO:
@@ -56,11 +66,19 @@ class GoogleCalendarProvider:
             "location": event.location,
             "description": event.description,
         }
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(API_ROOT, headers=await self._headers(), json=payload)
+        try:
+            async with client_http() as http:
+                response = await http.post(API_ROOT, headers=await self._headers(), json=payload)
+        except httpx.HTTPError as exc:
+            raise echec_reseau("Google Calendar", exc) from exc
+
         if response.status_code not in (200, 201):
             raise ProviderFailure(f"Google Calendar a refuse la creation ({response.status_code}).")
-        return CalendarEventDTO(response.json()["id"], event.title, event.start_at, event.end_at,
+        identifiant = lire_json("Google Calendar", response).get("id")
+        if not identifiant:
+            # Sans identifiant, l'evenement serait introuvable ensuite: mieux vaut le dire.
+            raise ProviderFailure("Google Calendar n'a pas renvoye d'identifiant pour l'evenement cree.")
+        return CalendarEventDTO(identifiant, event.title, event.start_at, event.end_at,
                                 event.location, event.description)
 
     async def update_event(self, user_id: str, event_id: str, changes: dict) -> CalendarEventDTO:
@@ -71,16 +89,24 @@ class GoogleCalendarProvider:
             payload["start"] = {"dateTime": ensure_utc(changes["start_at"]).isoformat()}
         if changes.get("end_at"):
             payload["end"] = {"dateTime": ensure_utc(changes["end_at"]).isoformat()}
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.patch(f"{API_ROOT}/{event_id}", headers=await self._headers(), json=payload)
+        try:
+            async with client_http() as http:
+                response = await http.patch(f"{API_ROOT}/{event_id}", headers=await self._headers(), json=payload)
+        except httpx.HTTPError as exc:
+            raise echec_reseau("Google Calendar", exc) from exc
+
         if response.status_code != 200:
             raise ProviderFailure(f"Google Calendar a refuse la modification ({response.status_code}).")
-        item = response.json()
+        item = lire_json("Google Calendar", response)
         return CalendarEventDTO(item["id"], item.get("summary", ""), _parse(item["start"]), _parse(item["end"]),
                                 item.get("location"), item.get("description"))
 
     async def delete_event(self, user_id: str, event_id: str) -> None:
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.delete(f"{API_ROOT}/{event_id}", headers=await self._headers())
+        try:
+            async with client_http() as http:
+                response = await http.delete(f"{API_ROOT}/{event_id}", headers=await self._headers())
+        except httpx.HTTPError as exc:
+            raise echec_reseau("Google Calendar", exc) from exc
+
         if response.status_code not in (200, 204):
             raise ProviderFailure(f"Google Calendar a refuse la suppression ({response.status_code}).")

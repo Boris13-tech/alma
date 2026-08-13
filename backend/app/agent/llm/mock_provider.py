@@ -40,9 +40,9 @@ def _split_items(fragment: str) -> list[dict[str, Any]]:
 
 
 _TIME_NOISE = [
-    r"\b(demain|aujourd'hui|apres-demain|après-demain|ce soir|ce matin)\b",
-    r"\b(a|à)\s*\d{1,2}\s*h(\d{2})?\b",
-    r"\b(a|à)\s+(une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|midi|minuit)\s+heures?\b",
+    r"\b(demain|aujourd'hui|apres-demain|aprÃ¨s-demain|ce soir|ce matin)\b",
+    r"\b(a|Ã )\s*\d{1,2}\s*h(\d{2})?\b",
+    r"\b(a|Ã )\s+(une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|midi|minuit)\s+heures?\b",
     r"\b(chaque|tous les)\s+(jour|jours|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b",
     r"\bdans\s+\d+\s+(minutes?|heures?|jours?)\b",
 ]
@@ -137,7 +137,7 @@ class MockProvider:
         calls: list[ToolCall] = []
 
         pattern_mail = (
-            r"(?:envoie|ecris|écris)\s+(?:un\s+)?(?:e-?mail|mail|courriel)\s+(?:a|à)\s+"
+            r"(?:envoie|ecris|Ã©cris)\s+(?:un\s+)?(?:e-?mail|mail|courriel)\s+(?:a|Ã )\s+"
             r"([\w' -]+?)\s+pour\s+(?:lui\s+)?dire\s+que\s+(.+)"
         )
         m = re.search(pattern_mail, raw)
@@ -145,7 +145,7 @@ class MockProvider:
             return [_call("send_email", {"contact_query": _clean_contact(m.group(1)),
                                          "subject": "Information", "body": m.group(2).strip().capitalize()})]
 
-        m = re.search(r"envoie\s+(?:a|à)\s+([\w' -]+?)\s+que\s+(.+)", raw)
+        m = re.search(r"envoie\s+(?:a|Ã )\s+([\w' -]+?)\s+que\s+(.+)", raw)
         if m:
             return [_call("send_message", {"contact_query": _clean_contact(m.group(1)),
                                            "text": m.group(2).strip().capitalize()})]
@@ -159,7 +159,7 @@ class MockProvider:
                 "recurrence": parse_recurrence(raw) or "",
             }))
 
-        m = re.search(r"ajoute\s+(.+?)\s+(?:a|à)\s+(?:ma|la)\s+liste(?:\s+de\s+courses)?", raw) or \
+        m = re.search(r"ajoute\s+(.+?)\s+(?:a|Ã )\s+(?:ma|la)\s+liste(?:\s+de\s+courses)?", raw) or \
             re.search(r"ajoute\s+(?:aux\s+courses|a\s+mes\s+courses)\s+(.+)", raw)
         if m:
             calls.append(_call("add_shopping_item", {"items": _split_items(m.group(1))}))
@@ -171,13 +171,13 @@ class MockProvider:
             return calls
 
         m = re.search(r"(?:j'ai\s+)?depense[^\d]*(\d+(?:[.,]\d+)?)", raw) or \
-            re.search(r"(?:j'ai\s+)?dépensé[^\d]*(\d+(?:[.,]\d+)?)", raw)
+            re.search(r"(?:j'ai\s+)?dÃ©pensÃ©[^\d]*(\d+(?:[.,]\d+)?)", raw)
         if m:
-            marqueurs = ("supermarche", "supermarché", "courses", "restaurant")
+            marqueurs = ("supermarche", "supermarchÃ©", "courses", "restaurant")
             category = "nourriture" if any(w in raw for w in marqueurs) else "divers"
             return [_call("record_expense", {"amount": float(m.group(1).replace(",", ".")), "category": category})]
 
-        if re.search(r"combien.*(depense|dépensé|dépense)", raw):
+        if re.search(r"combien.*(depense|dÃ©pensÃ©|dÃ©pense)", raw):
             period = "semaine" if "semaine" in raw else ("mois" if "mois" in raw else "mois")
             category = "nourriture" if "nourriture" in raw or "manger" in raw else ""
             payload = {"period": period}
@@ -185,25 +185,32 @@ class MockProvider:
                 payload["category"] = category
             return [_call("get_expense_summary", payload)]
 
-        pattern_plan = r"(qu'est-ce que j'ai|quoi de prevu|quel est mon programme|mon programme|ma journee|ma journée)"
-        if re.search(pattern_plan, raw):
-            when = parse_french_datetime(raw, self.timezone)
-            return [_call("get_daily_plan", {"date": when.isoformat() if when else ""})]
-
-        if re.search(r"(mes taches|mes tâches|quelles sont mes taches|quelles sont mes tâches)", raw):
-            scope = "semaine" if "semaine" in raw else "aujourdhui"
-            return [_call("list_tasks", {"scope": scope})]
 
         if re.search(r"(qu'est-ce qu'il me manque|ma liste de courses|liste de courses)", raw):
             return [_call("list_shopping_items", {"only_pending": True})]
 
-        m = re.search(r"(?:ajoute|cree|crée)\s+(?:une\s+)?tache\s*:?\s*(.+)", raw)
-        if m:
-            trigger = parse_french_datetime(raw, self.timezone)
-            return [_call("create_task", {"title": m.group(1).strip().capitalize(),
-                                          "due_at": trigger.isoformat() if trigger else ""})]
+        if re.search(r"(agenda|calendrier|rendez-vous)", raw):
+            when = parse_french_datetime(raw, self.timezone)
+            return [_call("get_calendar_events", {
+                "start": when.isoformat() if when else "",
+                "days": 1,
+            })]
 
-        m = re.search(r"(?:ajoute\s+un\s+)?rendez-vous\s+(.+)", raw)
+        pattern_plan = (
+            r"(quel est mon programme|mon programme|ma journee|"
+            r"qu'est-ce que j'ai aujourd'hui|qu'est-ce que j'ai demain)"
+        )
+        if re.search(pattern_plan, raw):
+            when = parse_french_datetime(raw, self.timezone)
+            return [_call("get_daily_plan", {"date": when.isoformat() if when else ""})]
+
+        pattern_taches = (
+            r"(mes taches|mes tâches|quelles sont mes taches|quelles sont mes tâches|"
+            r"qu'est-ce que je dois faire aujourd'hui|que dois-je faire aujourd'hui|que dois-je faire)"
+        )
+        if re.search(pattern_taches, raw):
+            scope = "semaine" if "semaine" in raw else "aujourdhui"
+            return [_call("list_tasks", {"scope": scope})]
         if m:
             trigger = parse_french_datetime(raw, self.timezone)
             if trigger:

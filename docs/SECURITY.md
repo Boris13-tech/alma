@@ -49,6 +49,44 @@ l'application refuse de demarrer sans cle si `ENVIRONMENT=prod`.
 - Un abonnement revoque (404 ou 410) est supprime automatiquement.
 - La cle privee VAPID ne quitte jamais le serveur. La changer invalide tous les abonnements.
 
+## Comptes externes connectes
+
+Chaque utilisateur relie ses propres comptes Google et Microsoft depuis les reglages. Aucune
+donnee d'authentification n'est partagee entre deux personnes.
+
+- **Jetons chiffres au repos** par le meme mecanisme Fernet que les contacts. Une lecture directe
+  de la table `connected_accounts` ne donne rien d'exploitable.
+- **Isolation par construction**: toutes les fonctions de `app/services/oauth_store.py` exigent un
+  `user_id`. Une requete sans filtre par utilisateur est impossible a ecrire; un test verifie la
+  signature de chaque fonction du magasin.
+- **Cache de jetons indexe par utilisateur et par service**. Un cache global servirait le jeton
+  d'une personne a une autre: c'est precisement le defaut corrige par cette architecture.
+- **State OAuth**: 32 octets aleatoires, lie a l'utilisateur, valable dix minutes, consommable une
+  seule fois. Seule son empreinte SHA-256 est stockee, de sorte qu'une lecture de la base ne
+  permette pas de reprendre un parcours en cours. Un state inconnu, expire, deja consomme ou
+  portant sur un autre service fait echouer le parcours sans rien enregistrer.
+- **Adresse de retour derivee de `PUBLIC_BASE_URL`**, jamais lue dans la requete. Accepter une
+  adresse fournie par le client permettrait de detourner le code d'autorisation vers un tiers.
+- **Scopes minimaux**: agenda et identite. Aucun acces aux fichiers, aux contacts ni a la boite de
+  reception.
+- **Aucun jeton expose**: l'API des connexions ne renvoie que le service, l'etat et l'adresse du
+  compte. Ni jeton d'acces, ni jeton de rafraichissement, ni secret client, ni code d'autorisation.
+  L'adresse de retour vers l'interface ne porte qu'un indicateur de succes ou d'echec.
+- **Aucun secret journalise**: les journaux applicatifs ne contiennent que le service et
+  l'utilisateur concernes. Un test le verifie sur un parcours complet.
+- **Suppression reelle**: detacher un compte efface la ligne et les jetons chiffres, et vide le
+  cache de l'utilisateur.
+
+Le state circule necessairement dans l'URL de retour: c'est le fonctionnement d'OAuth. Sa
+protection tient a son imprevisibilite, a son usage unique et a sa duree de vie courte.
+
+### Repli historique, deprecie
+
+`GOOGLE_REFRESH_TOKEN` et `MS_REFRESH_TOKEN` restent lus quand un utilisateur n'a aucun compte
+connecte, pour ne pas casser les installations mono-utilisateur anterieures. Ils ne sont jamais
+utilises des lors qu'une connexion existe. Sur une instance a plusieurs comptes, ces variables
+doivent rester vides: sinon deux personnes liraient le meme agenda.
+
 ## Injection de prompt
 
 Menace: un contenu externe (e-mail recu, evenement de calendrier, resultat d'outil) contient une
@@ -93,6 +131,16 @@ ou d'un evenement reste en risque eleve.
 
 Test invariant: `tests/test_permissions.py::test_high_risk_always_requires_confirmation` parcourt
 le registre et verifie qu'aucun outil a risque eleve n'echappe a la confirmation, a aucun niveau.
+
+## Duree de vie d'une confirmation
+
+Une action sensible mise en attente expire au bout de dix minutes. Passe ce delai, la personne n'a
+plus le message sous les yeux: un accord ne se rapporterait plus a rien de precis. L'action est
+alors marquee expiree, elle disparait de la file proposee a l'interface, et une tentative de
+confirmation est refusee avec un message clair.
+
+La confirmation porte toujours sur un identifiant d'action unique, jamais sur un « oui » flottant
+dans la conversation. Un accord ne peut donc pas etre recycle d'un contexte vers un autre.
 
 ## Validation des entrees
 

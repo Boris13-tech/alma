@@ -15,7 +15,7 @@ from app.core.time import ensure_utc, local_day_bounds, utcnow
 from app.db import get_session
 from app.models import Contact, MemoryItem, User
 from app.providers.calendar.base import CalendarEventDTO
-from app.providers.calendar.factory import get_calendar_provider
+from app.providers.calendar.factory import get_calendar_provider_for_user
 from app.schemas import ContactIn, ContactOut, EventIn, EventOut, MemoryIn, MemoryOut
 
 router = APIRouter(tags=["personnel"])
@@ -114,7 +114,7 @@ async def list_events(
     session: AsyncSession = Depends(get_session),
 ) -> list[EventOut]:
     start, _ = local_day_bounds(utcnow(), user.timezone)
-    provider = get_calendar_provider(session)
+    provider = await get_calendar_provider_for_user(session, user)
     try:
         events = await provider.list_events(user.id, start, start + timedelta(days=days))
     except AlmaError as exc:
@@ -130,7 +130,7 @@ async def create_event(
     session: AsyncSession = Depends(get_session),
 ) -> EventOut:
     start = ensure_utc(payload.start_at)
-    provider = get_calendar_provider(session)
+    provider = await get_calendar_provider_for_user(session, user)
     try:
         created = await provider.create_event(
             user.id,

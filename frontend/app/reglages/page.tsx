@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import ReglageConnexions from "@/components/ReglageConnexions";
 import ReglageNotifications from "@/components/ReglageNotifications";
 import { api, ApiError, type Profil, type Souvenir } from "@/lib/api";
 
@@ -94,17 +95,17 @@ export default function Reglages() {
 
       {config?.llm_provider === "mock" && (
         <p className="rounded-douce border-2 border-miel bg-white p-4 shadow-carte">
-          Alma tourne en mode hors ligne. Elle reconnait un nombre limite de tournures et
+          Alma fonctionne en comprehension reduite. Elle ne reconnait que quelques tournures et
           repondra souvent qu&apos;elle n&apos;a pas compris.
           <span className="mt-1 block text-sm text-ardoise">
-            Pour qu&apos;elle comprenne vraiment ce qu&apos;on lui dit, il faut renseigner une cle
-            ANTHROPIC_API_KEY sur le serveur.
+            Demande a la personne qui a installe Alma de terminer la configuration pour
+            qu&apos;elle comprenne tout ce qu&apos;on lui dit.
           </span>
         </p>
       )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-titre text-2xl">Jusqu&apos;ou Alma peut agir seule</h2>
+        <h2 className="font-titre text-2xl">Ce qu&apos;Alma peut faire seule</h2>
         {NIVEAUX.map((niveau) => (
           <button
             key={niveau.valeur}
@@ -125,7 +126,7 @@ export default function Reglages() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-titre text-2xl">Voix et memoire</h2>
+        <h2 className="font-titre text-2xl">Ma voix</h2>
         <label className="flex min-h-16 items-center justify-between gap-4 rounded-douce bg-white p-4 shadow-carte">
           <span>
             Lire les reponses a voix haute
@@ -152,10 +153,12 @@ export default function Reglages() {
         </label>
       </section>
 
+      <ReglageConnexions />
+
       <ReglageNotifications />
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-titre text-2xl">Ce qu&apos;Alma a retenu</h2>
+        <h2 className="font-titre text-2xl">Ce qu&apos;Alma sait de moi</h2>
         {souvenirs.length === 0 && <p className="text-ardoise">Rien pour l&apos;instant.</p>}
         <ul className="flex flex-col gap-2">
           {souvenirs.map((souvenir) => (
@@ -180,7 +183,7 @@ export default function Reglages() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-titre text-2xl">Tes contacts</h2>
+        <h2 className="font-titre text-2xl">Mes contacts</h2>
         <p className="text-sm text-ardoise">
           Alma n&apos;invente jamais un numero: elle n&apos;ecrit qu&apos;aux personnes enregistrees ici.
         </p>

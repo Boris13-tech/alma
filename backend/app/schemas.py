@@ -209,3 +209,12 @@ class AbonnementOut(BaseModel):
 class CleePubliqueOut(BaseModel):
     enabled: bool
     public_key: str | None
+
+
+class ConnexionOut(BaseModel):
+    """Etat d'une connexion externe. Ne contient volontairement aucun jeton ni identifiant secret."""
+
+    provider: str
+    connected: bool
+    account: str | None = None
+    connected_since: datetime | None = None
