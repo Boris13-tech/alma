@@ -196,7 +196,10 @@ class MockProvider:
                 "days": 1,
             })]
 
-        pattern_plan = r"(quel est mon programme|mon programme|ma journee|ma journée)"
+        pattern_plan = (
+            r"(quel est mon programme|mon programme|ma journee|"
+            r"qu'est-ce que j'ai aujourd'hui|qu'est-ce que j'ai demain)"
+        )
         if re.search(pattern_plan, raw):
             when = parse_french_datetime(raw, self.timezone)
             return [_call("get_daily_plan", {"date": when.isoformat() if when else ""})]
